@@ -1,8 +1,14 @@
-# Binaries and release
-*.trx
+# Release and temporary binaries
 release_firmware/
 *.zip
 *.tar.gz
+kernel.lzma
+clean_rootfs.squashfs
+payload.bin
+squashfs-root/
+
+# Allow original firmware for repacking
+!firmware/*.trx
 
 # System files
 .DS_Store

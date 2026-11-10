@@ -1,0 +1,77 @@
+name: Repack & Clean K2P Firmware
+
+on:
+  workflow_dispatch:
+    inputs:
+      manual_trigger:
+        description: '手动触发重打包'
+        required: false
+        default: 'true'
+  push:
+    branches:
+      - main
+      - master
+
+jobs:
+  repack:
+    name: Repack & Clean Uploaded Firmware
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y squashfs-tools u-boot-tools xz-utils
+
+      - name: Extract Kernel and SquashFS RootFS
+        run: |
+          ORIG_FW="firmware/K2P_V5_3.4.3.9-099.trx"
+          if [ ! -f "$ORIG_FW" ]; then
+            echo "Error: $ORIG_FW not found!"
+            exit 1
+          fi
+
+          echo "===> 正在提取内核 (Offset 64 - 1358752)..."
+          dd if="$ORIG_FW" of=kernel.lzma bs=1 skip=64 count=1358688 status=none
+
+          echo "===> 正在解包 SquashFS 根文件系统 (Offset 1358752)..."
+          unsquashfs -d squashfs-root -offset 1358752 "$ORIG_FW"
+
+      - name: Strip Third-Party Plugins & Backdoor Risk Components
+        run: |
+          chmod +x scripts/clean_firmware.sh
+          ./scripts/clean_firmware.sh squashfs-root
+
+      - name: Repack SquashFS Filesystem
+        run: |
+          echo "===> 正在使用原版参数压缩生成全新 SquashFS 4.0 (XZ)..."
+          mksquashfs squashfs-root clean_rootfs.squashfs -comp xz -b 131072 -no-xattrs -nopad
+
+      - name: Build uImage Firmware (.trx)
+        run: |
+          echo "===> 合并内核与纯净根文件系统..."
+          cat kernel.lzma clean_rootfs.squashfs > payload.bin
+
+          echo "===> 重新封装为标准 U-Boot uImage (TRX 格式)..."
+          mkimage -A mips -O linux -T kernel -C lzma \
+            -a 0x80001000 -e 0x802f2b70 \
+            -n "K2P_V5_CLEAN" \
+            -d payload.bin \
+            K2P_V5_3.4.3.9_Clean.trx
+
+          echo "===> 生成校验和与固件详情..."
+          mkdir -p release_firmware
+          mv K2P_V5_3.4.3.9_Clean.trx release_firmware/
+          cd release_firmware
+          sha256sum K2P_V5_3.4.3.9_Clean.trx > sha256sum.txt
+          md5sum K2P_V5_3.4.3.9_Clean.trx > md5sum.txt
+          ls -lh
+
+      - name: Upload Repacked Clean Firmware to Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: K2P_V5_Clean_Firmware
+          path: release_firmware/
+          retention-days: 30
