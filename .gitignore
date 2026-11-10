@@ -1,0 +1,9 @@
+# Binaries and release
+*.trx
+release_firmware/
+*.zip
+*.tar.gz
+
+# System files
+.DS_Store
+Thumbs.db
