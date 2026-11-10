@@ -23,7 +23,7 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y squashfs-tools u-boot-tools xz-utils
+          sudo apt-get install -y squashfs-tools u-boot-tools xz-utils fakeroot
 
       - name: Extract Kernel and SquashFS RootFS
         run: |
@@ -36,18 +36,19 @@ jobs:
           echo "===> 正在提取内核 (Offset 64 - 1358752)..."
           dd if="$ORIG_FW" of=kernel.lzma bs=1 skip=64 count=1358688 status=none
 
-          echo "===> 正在解包 SquashFS 根文件系统 (Offset 1358752)..."
-          unsquashfs -d squashfs-root -offset 1358752 "$ORIG_FW"
+          echo "===> 正在解包 SquashFS 根文件系统 (使用 sudo 保留设备节点)..."
+          sudo unsquashfs -d squashfs-root -offset 1358752 "$ORIG_FW"
 
       - name: Strip Third-Party Plugins & Backdoor Risk Components
         run: |
           chmod +x scripts/clean_firmware.sh
-          ./scripts/clean_firmware.sh squashfs-root
+          sudo ./scripts/clean_firmware.sh squashfs-root
 
       - name: Repack SquashFS Filesystem
         run: |
           echo "===> 正在使用原版参数压缩生成全新 SquashFS 4.0 (XZ)..."
-          mksquashfs squashfs-root clean_rootfs.squashfs -comp xz -b 131072 -no-xattrs -nopad
+          sudo mksquashfs squashfs-root clean_rootfs.squashfs -comp xz -b 131072 -no-xattrs -nopad
+          sudo chmod 666 clean_rootfs.squashfs
 
       - name: Build uImage Firmware (.trx)
         run: |
