@@ -1,4 +1,3 @@
-```yaml
 name: Build Clean Padavan for K2P
 
 on:
@@ -158,4 +157,3 @@ jobs:
           name: K2P_Clean_Pure_Padavan
           path: release_firmware/
           retention-days: 30
-```
