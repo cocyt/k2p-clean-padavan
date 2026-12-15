@@ -1,3 +1,4 @@
+```yaml
 name: Build Clean Padavan for K2P
 
 on:
@@ -22,6 +23,7 @@ jobs:
   build:
     name: Build Pure K2P Firmware
     runs-on: ubuntu-22.04
+
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -44,9 +46,10 @@ jobs:
           cd $FIRMWARE_PATH/toolchain-mipsel
           sh dl_toolchain.sh
 
-      - name: Apply Pure & Clean Configuration (Strip All VPN / Adblock / Third-party Plugins)
+      - name: Apply Pure & Clean Configuration
         run: |
           cd $FIRMWARE_PATH/trunk
+
           if [ -f configs/templates/$TNAME.config ]; then
             cp -f configs/templates/$TNAME.config .config
           else
@@ -54,9 +57,9 @@ jobs:
             exit 1
           fi
 
-          echo "Applying clean profile: stripping VPN, Ads, and Third-Party services..."
+          echo "Applying clean profile..."
 
-          # 1. 禁用所有代理与 VPN 客户端/服务端 (No VPN / Shadowsocks / V2ray / Xray / WireGuard / OpenVPN)
+          # 1. Disable VPN and proxy services
           sed -i 's/CONFIG_FIRMWARE_INCLUDE_SHADOWSOCKS=y/CONFIG_FIRMWARE_INCLUDE_SHADOWSOCKS=n/g' .config
           sed -i 's/CONFIG_FIRMWARE_INCLUDE_XRAY=y/CONFIG_FIRMWARE_INCLUDE_XRAY=n/g' .config
           sed -i 's/CONFIG_FIRMWARE_INCLUDE_V2RAY=y/CONFIG_FIRMWARE_INCLUDE_V2RAY=n/g' .config
@@ -69,12 +72,12 @@ jobs:
           sed -i 's/CONFIG_FIRMWARE_INCLUDE_SRELAY=y/CONFIG_FIRMWARE_INCLUDE_SRELAY=n/g' .config
           sed -i 's/CONFIG_FIRMWARE_INCLUDE_CLASH=y/CONFIG_FIRMWARE_INCLUDE_CLASH=n/g' .config
 
-          # 2. 禁用所有去广告服务 (No Adbyby / Koolproxy / AdGuardHome)
+          # 2. Disable ad blocking services
           sed -i 's/CONFIG_FIRMWARE_INCLUDE_ADBYBY=y/CONFIG_FIRMWARE_INCLUDE_ADBYBY=n/g' .config
           sed -i 's/CONFIG_FIRMWARE_INCLUDE_KOOLPROXY=y/CONFIG_FIRMWARE_INCLUDE_KOOLPROXY=n/g' .config
           sed -i 's/CONFIG_FIRMWARE_INCLUDE_ADGUARDHOME=y/CONFIG_FIRMWARE_INCLUDE_ADGUARDHOME=n/g' .config
 
-          # 3. 禁用所有内网穿透与第三方扩展插件 (No Frp / ZeroTier / DDNSTO / SmartDNS / KMS)
+          # 3. Disable third-party plugins
           sed -i 's/CONFIG_FIRMWARE_INCLUDE_FRPC=y/CONFIG_FIRMWARE_INCLUDE_FRPC=n/g' .config
           sed -i 's/CONFIG_FIRMWARE_INCLUDE_FRPS=y/CONFIG_FIRMWARE_INCLUDE_FRPS=n/g' .config
           sed -i 's/CONFIG_FIRMWARE_INCLUDE_ZEROTIER=y/CONFIG_FIRMWARE_INCLUDE_ZEROTIER=n/g' .config
@@ -90,7 +93,7 @@ jobs:
           sed -i 's/CONFIG_FIRMWARE_INCLUDE_DNSFORWARDER=y/CONFIG_FIRMWARE_INCLUDE_DNSFORWARDER=n/g' .config
           sed -i 's/CONFIG_FIRMWARE_INCLUDE_MUTE=y/CONFIG_FIRMWARE_INCLUDE_MUTE=n/g' .config
 
-          # 4. 保留并确保纯净核心网络功能与硬件加速开启 (HWNAT, SFE, IPv6, HTTPS)
+          # 4. Keep hardware acceleration and core network features
           sed -i 's/CONFIG_FIRMWARE_INCLUDE_SHORTCUT_FE=n/CONFIG_FIRMWARE_INCLUDE_SHORTCUT_FE=y/g' .config
           sed -i 's/CONFIG_FIRMWARE_INCLUDE_FASTPATH_HWNAT=n/CONFIG_FIRMWARE_INCLUDE_FASTPATH_HWNAT=y/g' .config
           sed -i 's/CONFIG_FIRMWARE_INCLUDE_IPV6=n/CONFIG_FIRMWARE_INCLUDE_IPV6=y/g' .config
@@ -99,16 +102,53 @@ jobs:
       - name: Build Firmware
         run: |
           cd $FIRMWARE_PATH/trunk
+
+          echo "Step 1: Cleaning build tree..."
           ./clear_tree
+
+          echo "Step 2: Fixing Go download URL..."
+          sed -i 's#https://gomirrors.org/dl/go/#https://dl.google.com/go/#g' tools/Makefile
+
+          echo "Step 3: Preparing Go download directory..."
+          mkdir -p tools/go
+
+          rm -f tools/go/go1.15.2.linux-amd64.tar.gz
+
+          echo "Step 4: Downloading Go 1.15.2..."
+          curl -fL \
+            --retry 5 \
+            --retry-delay 3 \
+            --retry-all-errors \
+            --connect-timeout 30 \
+            https://dl.google.com/go/go1.15.2.linux-amd64.tar.gz \
+            -o tools/go/go1.15.2.linux-amd64.tar.gz
+
+          echo "Step 5: Verifying Go archive..."
+          tar -tzf tools/go/go1.15.2.linux-amd64.tar.gz > /dev/null
+
+          echo "Go 1.15.2 download verified!"
+
+          echo "Step 6: Building K2P firmware..."
           fakeroot ./build_firmware_modify $TNAME 0
+
+          echo "Firmware build completed!"
 
       - name: Prepare Artifacts & Calculate Checksum
         run: |
           mkdir -p release_firmware
+
           cp -f $FIRMWARE_PATH/trunk/images/*.trx release_firmware/ || true
+
           cd release_firmware
-          sha256sum *.trx > sha256sum.txt || true
-          md5sum *.trx > md5sum.txt || true
+
+          if ls *.trx >/dev/null 2>&1; then
+            sha256sum *.trx > sha256sum.txt
+            md5sum *.trx > md5sum.txt
+          else
+            echo "ERROR: No TRX firmware found!"
+            exit 1
+          fi
+
           echo "Firmware files:"
           ls -lh
 
@@ -118,3 +158,4 @@ jobs:
           name: K2P_Clean_Pure_Padavan
           path: release_firmware/
           retention-days: 30
+```
