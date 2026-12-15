@@ -100,20 +100,24 @@ jobs:
 
       - name: Build Firmware
         run: |
+          set -e
           cd $FIRMWARE_PATH/trunk
 
           echo "Step 1: Cleaning build tree..."
           ./clear_tree
 
-          echo "Step 2: Fixing Go download URL..."
+          # ----------------------------------------
+          # Fix Go 1.15.2 download
+          # ----------------------------------------
+          echo "Step 2: Fixing Go download source..."
+
           sed -i 's#https://gomirrors.org/dl/go/#https://dl.google.com/go/#g' tools/Makefile
 
-          echo "Step 3: Preparing Go download directory..."
-          mkdir -p tools/go
+          echo "Downloading Go 1.15.2..."
 
+          mkdir -p tools/go
           rm -f tools/go/go1.15.2.linux-amd64.tar.gz
 
-          echo "Step 4: Downloading Go 1.15.2..."
           curl -fL \
             --retry 5 \
             --retry-delay 3 \
@@ -122,34 +126,66 @@ jobs:
             https://dl.google.com/go/go1.15.2.linux-amd64.tar.gz \
             -o tools/go/go1.15.2.linux-amd64.tar.gz
 
-          echo "Step 5: Verifying Go archive..."
           tar -tzf tools/go/go1.15.2.linux-amd64.tar.gz > /dev/null
 
-          echo "Go 1.15.2 download verified!"
+          echo "Go 1.15.2 verified!"
 
-          echo "Step 6: Building K2P firmware..."
+          # ----------------------------------------
+          # Fix htop 3.0.2 download
+          # ----------------------------------------
+          echo "Step 3: Preparing htop 3.0.2..."
+
+          mkdir -p user/htop
+          rm -f user/htop/htop-3.0.2.tar.gz
+
+          curl -fL \
+            --retry 5 \
+            --retry-delay 3 \
+            --retry-all-errors \
+            --connect-timeout 30 \
+            https://mirror.nju.edu.cn/buildroot/htop/htop-3.0.2.tar.gz \
+            -o user/htop/htop-3.0.2.tar.gz
+
+          echo "Verifying htop archive..."
+
+          tar -tzf user/htop/htop-3.0.2.tar.gz > /dev/null
+
+          echo "htop 3.0.2 verified!"
+
+          # ----------------------------------------
+          # Build firmware
+          # ----------------------------------------
+          echo "Step 4: Starting K2P firmware compilation..."
+
           fakeroot ./build_firmware_modify $TNAME 0
 
           echo "Firmware build completed!"
 
       - name: Prepare Artifacts & Calculate Checksum
         run: |
+          set -e
           mkdir -p release_firmware
 
-          cp -f $FIRMWARE_PATH/trunk/images/*.trx release_firmware/ || true
+          cp -f $FIRMWARE_PATH/trunk/images/*.trx release_firmware/
 
           cd release_firmware
 
-          if ls *.trx >/dev/null 2>&1; then
-            sha256sum *.trx > sha256sum.txt
-            md5sum *.trx > md5sum.txt
-          else
+          if ! ls *.trx >/dev/null 2>&1; then
             echo "ERROR: No TRX firmware found!"
             exit 1
           fi
 
+          sha256sum *.trx > sha256sum.txt
+          md5sum *.trx > md5sum.txt
+
           echo "Firmware files:"
           ls -lh
+
+          echo "SHA256:"
+          cat sha256sum.txt
+
+          echo "MD5:"
+          cat md5sum.txt
 
       - name: Upload Clean Firmware to GitHub Actions Artifacts
         uses: actions/upload-artifact@v4
